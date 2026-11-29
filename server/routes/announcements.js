@@ -4,6 +4,7 @@ const Club = require('../models/Club');
 const asyncHandler = require('../utils/asyncHandler');
 const { createError, pick } = require('../utils/http');
 const { assertCanManage } = require('../middleware/auth');
+const notify = require('../utils/notifications');
 
 const router = express.Router();
 const FIELDS = ['club', 'title', 'body', 'pinned'];
@@ -36,6 +37,7 @@ router.post('/', asyncHandler(async (req, res) => {
     throw createError(403, "You don't have permission to do that");
   }
   const notice = await Announcement.create(data);
+  await notify.noticePosted(notice, data.club ? await Club.findById(data.club) : null);
   res.status(201).json(notice);
 }));
 

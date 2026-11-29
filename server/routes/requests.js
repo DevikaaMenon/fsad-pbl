@@ -6,6 +6,7 @@ const appEvents = require('../utils/appEvents');
 const asyncHandler = require('../utils/asyncHandler');
 const { createError } = require('../utils/http');
 const { canManageClub, assertCanManage } = require('../middleware/auth');
+const notify = require('../utils/notifications');
 
 const router = express.Router();
 
@@ -56,6 +57,7 @@ router.post('/', asyncHandler(async (req, res) => {
     throw createError(409, 'You already have a pending request for this club');
   }
   await request.save();
+  await notify.requestCreated(request, club);
   res.status(201).json(request);
 }));
 
@@ -79,6 +81,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
   request.status = status;
   request.decidedAt = new Date();
   await request.save();
+  await notify.requestDecided(request, await Club.findById(request.club));
   res.json(request);
 }));
 

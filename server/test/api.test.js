@@ -13,10 +13,11 @@ const Registration = require('../models/Registration');
 const Announcement = require('../models/Announcement');
 const JoinRequest = require('../models/JoinRequest');
 const User = require('../models/User');
+const Notification = require('../models/Notification');
 const { hashPassword } = require('../utils/password');
 const loginLimiter = require('../utils/loginLimiter');
 
-const MODELS = [Club, Member, Event, Registration, Announcement, JoinRequest, User];
+const MODELS = [Club, Member, Event, Registration, Announcement, JoinRequest, User, Notification];
 const PASSWORD = 'secret123';
 let mongod;
 let server;
@@ -366,4 +367,91 @@ test('stats are scoped to the user, and deleting a club cleans up', async () => 
   const after = (await admin('GET', '/stats')).body;
   assert.equal(after.clubs + after.members + after.upcomingEvents + after.pendingRequests + after.notices, 0);
   assert.equal(await Registration.countDocuments(), 0);
+});
+
+// ---- API playground ----
+
+test('playground: echo reflects any method; sandbox CRUD uses the right status codes', async () => {
+  const call = admin;
+  const echo = await call('PATCH', '/playground/echo?x=1', { hello: 'world' });
+  assert.equal(echo.status, 200);
+  assert.equal(echo.body.method, 'PATCH');
+  assert.deepEqual(echo.body.query, { x: '1' });
+  assert.deepEqual(echo.body.body, { hello: 'world' });
+
+  const list = await call('GET', '/playground/items');
+  assert.equal(list.body.length, 2, 'starts with two items');
+  const created = await call('POST', '/playground/items', { title: '  New thing ' });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.title, 'New thing');
+  assert.equal(created.body.done, false);
+  const id = created.body.id;
+  assert.equal((await call('POST', '/playground/items', {})).status, 400, 'title required');
+  assert.equal((await call('PATCH', `/playground/items/${id}`, { done: true })).body.done, true);
+  const replaced = await call('PUT', `/playground/items/${id}`, { title: 'Replaced' });
+  assert.equal(replaced.body.done, false, 'PUT resets missing fields');
+  assert.equal((await call('PATCH', `/playground/items/${id}`, { done: 'yes' })).status, 400);
+  assert.equal((await call('DELETE', `/playground/items/${id}`)).status, 204);
+  assert.equal((await call('GET', `/playground/items/${id}`)).status, 404);
+  assert.equal((await call('DELETE', `/playground/items/${id}`)).status, 404);
+
+  // each user has their own sandbox, and it needs a login
+  const other = await loginAs({ name: 'S', email: 's@test.in', usn: 'S1' });
+  assert.equal((await other('GET', '/playground/items')).body.length, 2);
+  assert.equal((await client()('GET', '/playground/items')).status, 401);
+  assert.equal((await call('POST', '/playground/reset')).body.items.length, 2);
+});
+
+// ---- notifications + search ----
+
+test('notifications: join requests, new events, notices; read and clear', async () => {
+  const club = await makeClub();
+  const lead = await loginAs({ name: 'L', email: 'l@test.in', usn: 'L1', role: 'lead', leadClub: club._id });
+  const student = await loginAs({ name: 'neha kapoor', email: 'n@test.in', usn: '1RV9' });
+  const outsider = await loginAs({ name: 'O', email: 'o@test.in', usn: 'O1' });
+
+  const r = await student('POST', '/requests', { club: club._id, message: 'hi' });
+  let inbox = (await lead('GET', '/notifications')).body;
+  assert.equal(inbox.unread, 1);
+  assert.match(inbox.items[0].title, /Neha Kapoor wants to join/);
+
+  await lead('PUT', `/requests/${r.body._id}`, { status: 'Approved' });
+  inbox = (await student('GET', '/notifications')).body;
+  assert.match(inbox.items[0].title, /now a member/);
+
+  // members hear about new events and club notices; outsiders don't
+  const ev = await makeEvent(club);
+  await lead('POST', '/announcements', { title: 'Practice moved', body: 'Room 4' });
+  inbox = (await student('GET', '/notifications')).body;
+  assert.equal(inbox.unread, 3);
+  assert.equal(inbox.items[1].link, `/events/${ev._id}`);
+  assert.equal((await outsider('GET', '/notifications')).body.unread, 0);
+
+  // cancelling tells registered students
+  await student('POST', '/registrations', { event: ev._id });
+  await lead('PUT', `/events/${ev._id}`, { status: 'Cancelled' });
+  inbox = (await student('GET', '/notifications')).body;
+  assert.match(inbox.items[0].title, /cancelled/);
+
+  // people can only touch their own
+  assert.equal((await outsider('PUT', `/notifications/${inbox.items[0]._id}/read`)).status, 404);
+  assert.equal((await student('PUT', `/notifications/${inbox.items[0]._id}/read`)).body.read, true);
+  assert.equal((await student('PUT', '/notifications/read-all')).body.unread, 0);
+  assert.equal((await student('DELETE', '/notifications')).status, 204);
+  assert.equal((await student('GET', '/notifications')).body.items.length, 0);
+});
+
+test('search: clubs, events and notices for everyone, members only for managers', async () => {
+  const club = await makeClub({ name: 'Coding Club' });
+  await makeEvent(club, { title: 'Code Sprint' });
+  await admin('POST', '/members', { name: 'Codey Rao', usn: '1RV1', club: club._id });
+  const student = await loginAs({ name: 'S', email: 's@test.in', usn: 'S1' });
+
+  const mine = (await student('GET', '/search?q=cod')).body;
+  assert.equal(mine.clubs.length, 1);
+  assert.equal(mine.events.length, 1);
+  assert.equal(mine.members.length, 0, 'students do not search people');
+  assert.equal((await admin('GET', '/search?q=cod')).body.members.length, 1);
+  assert.equal((await admin('GET', '/search?q=c')).body.clubs.length, 0, 'needs 2+ characters');
+  assert.equal((await admin('GET', '/search?q=(')).status, 200, 'regex characters are escaped');
 });

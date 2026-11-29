@@ -8,6 +8,7 @@ const Registration = require('./models/Registration');
 const Announcement = require('./models/Announcement');
 const JoinRequest = require('./models/JoinRequest');
 const User = require('./models/User');
+const Notification = require('./models/Notification');
 const { hashPassword } = require('./utils/password');
 
 const DEMO_PASSWORD = 'clubhub123';
@@ -37,7 +38,7 @@ function emailFor(name) {
 
 async function seed() {
   await connectDB();
-  const MODELS = [Club, Member, Event, Registration, Announcement, JoinRequest, User];
+  const MODELS = [Club, Member, Event, Registration, Announcement, JoinRequest, User, Notification];
   await Promise.all(MODELS.map((M) => M.deleteMany({})));
   await Promise.all(MODELS.map((M) => M.syncIndexes()));
 
@@ -124,9 +125,23 @@ async function seed() {
     { name: 'Priya Menon', email: 'priya.menon@rvce.edu.in', usn: '1RV24MC063', role: 'student' },
     { name: 'Harsha Vardhan', email: 'harsha.vardhan@rvce.edu.in', usn: '1RV24MC142', role: 'student' },
   ];
+  const users = {};
   for (const account of accounts) {
-    await User.create({ ...account, passwordHash: await hashPassword(DEMO_PASSWORD) });
+    users[account.email] = await User.create({ ...account, passwordHash: await hashPassword(DEMO_PASSWORD) });
   }
+
+  // a few notifications so the bell isn't empty on first login
+  const priya = users['priya.menon@rvce.edu.in']._id;
+  const arjun = users['arjun.das@rvce.edu.in']._id;
+  const admin = users['admin@rvce.edu.in']._id;
+  await Notification.insertMany([
+    { user: priya, type: 'event', title: 'New event: CodeSprint 24h', body: `Coding Club · ${sprint.date} at CSE Lab Block`, link: `/events/${sprint._id}`, createdAt: ago(3) },
+    { user: priya, type: 'notice', title: 'CodeSprint team formation', body: 'Posted by Coding Club', link: `/clubs/${coding._id}/notices`, createdAt: ago(2) },
+    { user: priya, type: 'event', title: 'Your certificate is ready', body: 'Git & GitHub for Beginners · you were marked present.', link: `/events/${git._id}/certificates`, read: true, createdAt: ago(11) },
+    { user: arjun, type: 'request', title: 'Harsha Vardhan wants to join Coding Club', body: 'I practise on Codeforces and would love to help with the hackathon.', link: '/requests', createdAt: ago(1) },
+    { user: arjun, type: 'account', title: 'You are now the club lead for Coding Club', body: 'You can manage its members, events, notices and join requests.', link: `/clubs/${coding._id}`, read: true, createdAt: ago(30) },
+    { user: admin, type: 'request', title: 'Neha Kapoor wants to join Debate Society', body: 'Did MUN in school, want to get back into debating.', link: '/requests', createdAt: ago(2) },
+  ]);
 
   const counts = await Promise.all(MODELS.map((M) => M.countDocuments()));
   console.log(`Seeded ${counts[0]} clubs, ${counts[1]} members, ${counts[2]} events, ${counts[3]} registrations, ${counts[4]} notices, ${counts[5]} join requests, ${counts[6]} user accounts.`);

@@ -5,6 +5,7 @@ const Registration = require('../models/Registration');
 const asyncHandler = require('../utils/asyncHandler');
 const { createError, pick, countBy, startOfToday } = require('../utils/http');
 const { assertCanManage } = require('../middleware/auth');
+const notify = require('../utils/notifications');
 
 const router = express.Router();
 const FIELDS = ['title', 'club', 'date', 'time', 'venue', 'description', 'capacity', 'budget', 'status'];
@@ -55,6 +56,7 @@ router.post('/', asyncHandler(async (req, res) => {
   await ensureClubExists(data.club);
   const event = new Event(data);
   await event.save();
+  if (event.status === 'Upcoming') await notify.eventScheduled(event, await Club.findById(event.club));
   res.status(201).json({ ...event.toJSON(), registered: 0 });
 }));
 
@@ -74,8 +76,12 @@ router.put('/:id', asyncHandler(async (req, res) => {
       capacity: `Can't be less than ${registered} (current registrations)`,
     });
   }
+  const wasCancelled = event.status === 'Cancelled';
   Object.assign(event, data);
   await event.save();
+  if (!wasCancelled && event.status === 'Cancelled' && registered) {
+    await notify.eventCancelled(event, await Club.findById(event.club));
+  }
   res.json({ ...event.toJSON(), registered });
 }));
 

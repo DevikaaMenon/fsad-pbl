@@ -5,6 +5,7 @@ const Club = require('../models/Club');
 const asyncHandler = require('../utils/asyncHandler');
 const { createError, escapeRegex } = require('../utils/http');
 const { requireRole } = require('../middleware/auth');
+const notify = require('../utils/notifications');
 
 const router = express.Router();
 router.use(requireRole('admin'));
@@ -31,12 +32,16 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (String(user._id) === String(req.user._id) && role && role !== 'admin') {
     throw createError(400, "You can't remove your own admin access");
   }
+  const before = `${user.role}:${user.leadClub || ''}`;
   if (role !== undefined) user.role = role;
   if (leadClub !== undefined) {
     if (leadClub && !(await Club.exists({ _id: leadClub }))) throw createError(400, 'That club does not exist');
     user.leadClub = leadClub || undefined;
   }
   await user.save();
+  if (user.role === 'lead' && before !== `lead:${user.leadClub}`) {
+    await notify.madeLead(user, await Club.findById(user.leadClub));
+  }
   res.json(user);
 }));
 
@@ -44,6 +49,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   if (String(req.params.id) === String(req.user._id)) throw createError(400, "You can't delete your own account");
   const user = await User.findByIdAndDelete(req.params.id);
   if (!user) throw createError(404, 'User not found');
+  await require('../models/Notification').deleteMany({ user: user._id });
   res.status(204).end();
 }));
 

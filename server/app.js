@@ -14,7 +14,14 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback'); // correct req.ip behind a local proxy (Vite dev server)
 
-app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
+const corsMiddleware = cors({ origin: config.CORS_ORIGIN, credentials: true });
+// cors answers every OPTIONS request itself; let hand-made OPTIONS calls (not browser preflights)
+// reach the API playground so it can show its own "Allow" header.
+app.use((req, res, next) => {
+  const manualOptions = req.method === 'OPTIONS' && !req.headers['access-control-request-method'];
+  if (manualOptions && req.path.startsWith('/api/playground')) return next();
+  return corsMiddleware(req, res, next);
+});
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.use(logger);
@@ -38,6 +45,9 @@ app.use('/api/requests', require('./routes/requests'));
 app.use('/api/reports', require('./routes/reports'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/stats', require('./routes/stats'));
+app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/search', require('./routes/search'));
+app.use('/api/playground', require('./routes/playground'));
 
 // production: serve the built React app; non-API URLs get index.html for React Router
 const clientDist = path.join(__dirname, '..', 'client', 'dist');

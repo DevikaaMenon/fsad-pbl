@@ -4,6 +4,7 @@ const Event = require('../models/Event');
 const asyncHandler = require('../utils/asyncHandler');
 const { createError, pick } = require('../utils/http');
 const { canManageClub, assertCanManage } = require('../middleware/auth');
+const notify = require('../utils/notifications');
 
 const router = express.Router();
 
@@ -69,8 +70,10 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (!reg) throw createError(404, 'Registration not found');
   const event = await Event.findById(reg.event);
   assertCanManage(req.user, event && event.club);
+  const wasAttended = reg.attended;
   if (req.body.attended !== undefined) reg.attended = Boolean(req.body.attended);
   await reg.save();
+  if (!wasAttended && reg.attended && event.status === 'Completed') await notify.certificateReady(reg, event);
   res.json(reg);
 }));
 
