@@ -6,10 +6,15 @@ A club management app for RVCE student activities, built with the MERN stack (Mo
 
 - **Clubs** – browse, search and manage clubs
 - **Members** – add members and assign roles
-- **Events** – event calendar, registrations and attendance
+- **Events** – list and month-calendar views, registrations, attendance, and "Add to calendar" (Google / .ics)
 - **Notice board** – club announcements, with pinned notices on top
 - **Join requests** – students apply to join a club, and leads approve or reject
-- **Reports** – semester reports per club (members, events, attendance, budget)
+- **Reports** – semester reports per club (members, events, attendance, budget), printable
+- **Certificates** – printable participation certificates for students marked present
+- **Notifications** – in-app alerts for join decisions, new events, notices and cancellations
+- **Search** – find clubs, events, people and notices from anywhere (Ctrl + K)
+- **CSV export** – members, registrations, users and reports
+- **API playground** – send GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS requests from the browser and inspect status codes, headers and JSON (with a safe sandbox and an echo endpoint)
 - **Login and roles** – Admin, Club lead and Student, each with different permissions
 
 ## Getting started
