@@ -49,7 +49,7 @@ export default function Login({ onLogin }) {
   }
 
   return (
-    <AuthShell title="Log in" subtitle={<>New here? <Link to="/register" className="textlink">Create a student account</Link></>}>
+    <AuthShell title="Sign in" subtitle={<>Use your college email. New student? <Link to="/register" className="textlink">Create an account</Link></>}>
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         <ErrorNote message={message} />
         <Field label="College email" error={errors.email}>
@@ -58,18 +58,20 @@ export default function Login({ onLogin }) {
         <Field label="Password" error={errors.password}>
           <input name="password" type="password" autoComplete="current-password" value={form.password} onChange={handleChange} />
         </Field>
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
 
       {showDemo && (
         <div className="demo">
-          <p className="demo-title">Demo accounts <span className="muted">· password {DEMO_PASSWORD}</span></p>
+          <p className="demo-title">Demo accounts (password {DEMO_PASSWORD})</p>
+          <div className="demo-grid">
           {DEMO.map((d) => (
             <button key={d.email} type="button" className="demo-row" disabled={busy} onClick={() => signIn(d.email, DEMO_PASSWORD)}>
               <span className="demo-role">{d.label}</span>
               <span className="demo-note">{d.note}</span>
             </button>
           ))}
+          </div>
         </div>
       )}
     </AuthShell>

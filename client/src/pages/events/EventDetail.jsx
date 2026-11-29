@@ -4,9 +4,12 @@ import PropTypes from 'prop-types';
 import { api } from '../../api.js';
 import Field from '../../components/Field.jsx';
 import Icon from '../../components/Icon.jsx';
-import { DateTile, EmptyState, ErrorNote, Loading, Monogram, SeatBar, StatusPill } from '../../components/Bits.jsx';
+import { Card, DateTile, EmptyState, ErrorNote, Loading, Monogram, SeatBar, StatusPill } from '../../components/Bits.jsx';
+import DataTable from '../../components/DataTable.jsx';
 import useConfirm from '../../hooks/useConfirm.jsx';
-import { daysFromToday, formatDate, formatRupees, formatTime, timeAgo, whenLabel } from '../../lib/format.js';
+import { daysFromToday, formatDate, formatRupees, formatTime, initials, timeAgo, whenLabel } from '../../lib/format.js';
+import { csvName, downloadCsv } from '../../lib/csv.js';
+import { downloadIcs, googleCalendarUrl } from '../../lib/calendar.js';
 import { canManage } from '../../lib/permissions.js';
 
 function RegisterForm({ eventId, onRegistered }) {
@@ -53,7 +56,7 @@ RegisterForm.propTypes = { eventId: PropTypes.string.isRequired, onRegistered: P
 export default function EventDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { notify, user } = useOutletContext();
+  const { notify, user, setCrumb } = useOutletContext();
   const [event, setEvent] = useState(null);
   const [busy, setBusy] = useState(false);
   const [club, setClub] = useState(null);
@@ -66,6 +69,7 @@ export default function EventDetail() {
     api.get('events', id)
       .then((ev) => {
         setEvent(ev);
+        setCrumb(ev._id, ev.title);
         return Promise.all([
           api.get('clubs', ev.club),
           canManage(user, ev.club) ? api.list('registrations', { event: id }) : [],
@@ -73,7 +77,7 @@ export default function EventDetail() {
       })
       .then(([c, r]) => { setClub(c); setRegs(r); })
       .catch((err) => setError(err.message));
-  }, [id, user]);
+  }, [id, user, setCrumb]);
 
   function handleRegistered(reg) {
     setRegs([...regs, reg]);
@@ -153,102 +157,119 @@ export default function EventDetail() {
   const open = event.status === 'Upcoming' && event.registered < event.capacity;
   const attended = regs.filter((r) => r.attended).length;
   const mine = event.myRegistration;
+  const completed = event.status === 'Completed';
+
+  function exportRegs() {
+    downloadCsv(csvName(event.title, 'registrations'), [
+      { label: 'Name', value: (r) => r.name },
+      { label: 'USN', value: (r) => r.usn },
+      { label: 'Email', value: (r) => r.email },
+      { label: 'Registered on', value: (r) => new Date(r.createdAt).toLocaleString('en-IN') },
+      { label: 'Attended', value: (r) => (r.attended ? 'Yes' : 'No') },
+    ], regs);
+  }
+
+  const columns = [
+    { key: 'name', label: 'Student', sortValue: (r) => r.name, render: (r) => (
+      <span className="person">
+        <span className="avatar avatar-sm">{initials(r.name)}</span>
+        <span><span className="cell-strong">{r.name}</span>{r.email && <span className="cell-sub">{r.email}</span>}</span>
+      </span>
+    ) },
+    { key: 'usn', label: 'USN', sortValue: (r) => r.usn, render: (r) => <span className="mono">{r.usn}</span> },
+    { key: 'createdAt', label: 'Registered', sortValue: (r) => r.createdAt, render: (r) => <span className="nowrap muted">{timeAgo(r.createdAt)}</span> },
+    { key: 'attended', label: 'Attended', sortValue: (r) => (r.attended ? 1 : 0), render: (r) => (
+      <button
+        type="button"
+        className={`tick${r.attended ? ' tick-on' : ''}`}
+        onClick={() => toggleAttended(r)}
+        disabled={event.status === 'Cancelled'}
+        aria-pressed={r.attended}
+        aria-label={`${r.name} attended`}
+      >
+        {r.attended && <Icon name="check" size={14} />}
+      </button>
+    ) },
+    { key: 'actions', className: 'cell-actions', render: (r) => (
+      <button type="button" className="iconbtn iconbtn-danger" title="Remove" onClick={() => removeReg(r)}><Icon name="x" size={16} /></button>
+    ) },
+  ];
 
   return (
     <>
-      <Link to="/events" className="backlink"><Icon name="back" size={15} /> Events</Link>
-      <header className="eventhero">
+      <header className="card hero hero-gradient">
         <DateTile date={event.date} size="lg" />
-        <div className="eventhero-text">
-          <div className="clubhero-tags">
+        <div className="hero-text">
+          <div className="hero-tags">
             {club && (
-              <Link to={`/clubs/${club._id}/events`} className="eventhero-club">
+              <Link to={`/clubs/${club._id}/events`} className="hero-club">
                 <Monogram name={club.name} category={club.category} size="sm" /> {club.name}
               </Link>
             )}
-            {event.status !== 'Upcoming' && <StatusPill status={event.status} />}
+            <StatusPill status={event.status} />
           </div>
           <h1>{event.title}</h1>
-          <p className="clubhero-meta">
-            <span><Icon name="calendar" size={14} /> {formatDate(event.date, { weekday: 'long', day: 'numeric', month: 'long' })}{Math.abs(daysFromToday(event.date)) < 7 && ` · ${whenLabel(event.date)}`}</span>
+          <p className="hero-meta">
+            <span><Icon name="calendar" size={14} /> {formatDate(event.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}{Math.abs(daysFromToday(event.date)) < 7 && ` · ${whenLabel(event.date)}`}</span>
             <span><Icon name="clock" size={14} /> {formatTime(event.time)}</span>
             <span><Icon name="place" size={14} /> {event.venue}</span>
-            {event.budget > 0 && <span><Icon name="wallet" size={14} /> {formatRupees(event.budget)}</span>}
           </p>
         </div>
         {manager && (
-          <div className="clubhero-actions">
+          <div className="hero-actions">
             <Link to={`/events/${id}/edit`} className="btn btn-quiet"><Icon name="edit" size={15} /> Edit</Link>
-            <button type="button" className="iconbtn iconbtn-danger" title="Delete event" onClick={askDelete}><Icon name="trash" size={17} /></button>
+            <button type="button" className="iconbtn iconbtn-bordered iconbtn-danger" title="Delete event" onClick={askDelete}><Icon name="trash" size={16} /></button>
           </div>
         )}
       </header>
 
       <div className="split split-wide">
-        <section>
-          {event.description && <p className="prose">{event.description}</p>}
-          {manager ? (<>
-          <div className="section-head">
-            <h2>Registrations</h2>
-            {event.status === 'Completed' && regs.length > 0 && (
-              <span className="muted">{attended} of {regs.length} attended</span>
-            )}
-          </div>
-          {regs.length === 0 ? <EmptyState title="No one has registered yet" /> : (
-            <div className="tablewrap">
-              <table className="table">
-                <thead>
-                  <tr><th>Name</th><th>USN</th><th>Registered</th><th>Attended</th><th><span className="sr-only">Remove</span></th></tr>
-                </thead>
-                <tbody>
-                  {regs.map((r) => (
-                    <tr key={r._id}>
-                      <td><span className="cell-strong">{r.name}</span>{r.email && <span className="cell-sub">{r.email}</span>}</td>
-                      <td className="mono">{r.usn}</td>
-                      <td className="nowrap muted">{timeAgo(r.createdAt)}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className={`tick${r.attended ? ' tick-on' : ''}`}
-                          onClick={() => toggleAttended(r)}
-                          disabled={event.status === 'Cancelled'}
-                          aria-pressed={r.attended}
-                          aria-label={`${r.name} attended`}
-                        >
-                          {r.attended && <Icon name="check" size={14} />}
-                        </button>
-                      </td>
-                      <td className="cell-actions">
-                        <button type="button" className="iconbtn iconbtn-danger" title="Remove" onClick={() => removeReg(r)}><Icon name="x" size={16} /></button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        <div className="stackcol">
+          <Card title="About this event">
+            {event.description ? <p className="prose">{event.description}</p> : <p className="muted">No extra details for this event.</p>}
+          </Card>
+          {manager && (
+            <Card
+              title={<h2>Registrations <span className="tab-count">{regs.length}</span></h2>}
+              actions={(
+                <>
+                  {completed && regs.length > 0 && <span className="countline">{attended} of {regs.length} attended</span>}
+                  {completed && attended > 0 && <Link to={`/events/${id}/certificates`} className="btn btn-quiet btn-sm"><Icon name="award" size={15} /> Certificates</Link>}
+                  {regs.length > 0 && <button type="button" className="btn btn-quiet btn-sm" onClick={exportRegs}><Icon name="download" size={15} /> Export CSV</button>}
+                </>
+              )}
+              flush
+            >
+              {regs.length === 0 ? <p className="card-empty">No one has registered yet.</p> : (
+                <DataTable columns={columns} rows={regs} initialSort={{ key: 'name', dir: 'asc' }} />
+              )}
+            </Card>
           )}
-          </>) : (
-            !event.description && <p className="muted">No extra details for this event.</p>
-          )}
-        </section>
+        </div>
 
         <aside className="sidecol">
           <div className="panel">
             <h2 className="panel-title">Seats</h2>
             <SeatBar registered={event.registered} capacity={event.capacity} />
+            <dl className="kv">
+              <dt>Capacity</dt><dd>{event.capacity}</dd>
+              <dt>Registered</dt><dd>{event.registered}</dd>
+              {manager && event.budget > 0 && <><dt>Budget</dt><dd>{formatRupees(event.budget)}</dd></>}
+            </dl>
           </div>
           {mine ? (
             <div className="panel panel-good">
               <p className="panel-title"><Icon name="check" size={16} /> You&apos;re registered</p>
-              <p className="muted">
+              <p className="muted" style={{ fontSize: '0.86rem' }}>
                 {mine.attended ? 'Marked as attended. Thanks for coming!' : `Registered ${timeAgo(mine.createdAt)}.`}
               </p>
+              {completed && mine.attended && <Link to={`/events/${id}/certificates`} className="btn btn-primary btn-block"><Icon name="award" size={16} /> Get certificate</Link>}
               {event.status === 'Upcoming' && <button type="button" className="btn btn-quiet btn-block" onClick={cancelSelf}>Cancel registration</button>}
             </div>
           ) : open && user.usn && !manager ? (
             <div className="panel">
               <p className="panel-title">Want to go?</p>
-              <p className="muted">We&apos;ll register you as {user.name} ({user.usn}).</p>
+              <p className="muted" style={{ fontSize: '0.86rem' }}>We&apos;ll register you as {user.name} ({user.usn}).</p>
               <button type="button" className="btn btn-primary btn-block" onClick={registerSelf} disabled={busy}>{busy ? 'Registering…' : 'Register'}</button>
             </div>
           ) : !open ? (
@@ -258,6 +279,19 @@ export default function EventDetail() {
               </p>
             </div>
           ) : null}
+          {event.status === 'Upcoming' && (
+            <div className="panel">
+              <h2 className="panel-title">Add to calendar</h2>
+              <div className="panel-list">
+                <a href={googleCalendarUrl(event, club)} target="_blank" rel="noreferrer" className="panel-link">
+                  <Icon name="calendar" size={16} /> <span style={{ flex: 1 }}>Google Calendar</span> <Icon name="external" size={14} />
+                </a>
+                <button type="button" className="panel-link" onClick={() => downloadIcs(event, club)}>
+                  <Icon name="download" size={16} /> <span style={{ flex: 1 }}>Outlook / Apple (.ics)</span>
+                </button>
+              </div>
+            </div>
+          )}
           {manager && open && <RegisterForm eventId={id} onRegistered={handleRegistered} />}
         </aside>
       </div>

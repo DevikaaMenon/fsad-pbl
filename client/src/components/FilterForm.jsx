@@ -1,16 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
+import Icon from './Icon.jsx';
 
-// Holds the values being edited; hands them to the parent on Apply (onApply).
+// Holds the values being edited and hands them to the parent (onApply).
+// Dropdowns and dates apply straight away; text boxes apply after a short pause.
 export default function FilterForm({ fields, initialValues, onApply }) {
   const [values, setValues] = useState(initialValues);
+  const typing = useRef(null);
+
+  useEffect(() => () => clearTimeout(typing.current), []);
 
   function handleChange(e) {
-    setValues({ ...values, [e.target.name]: e.target.value });
+    const next = { ...values, [e.target.name]: e.target.value };
+    setValues(next);
+    clearTimeout(typing.current);
+    if (e.target.tagName === 'SELECT' || e.target.type === 'date') onApply(next);
+    else typing.current = setTimeout(() => onApply(next), 400);
   }
 
   function handleSubmit(e) {
     e.preventDefault();
+    clearTimeout(typing.current);
     onApply(values);
   }
 
@@ -24,9 +34,9 @@ export default function FilterForm({ fields, initialValues, onApply }) {
   const dirty = fields.some((f) => (values[f.name] || '') !== (f.clearTo ?? ''));
 
   return (
-    <form className="filters" onSubmit={handleSubmit}>
+    <form className="filters" onSubmit={handleSubmit} role="search">
       {fields.map((field) => (
-        <label key={field.name} className={`filter ${field.wide ? 'filter-wide' : ''}`}>
+        <label key={field.name} className={`filter${field.wide ? ' filter-wide' : ''}${!field.options && field.type !== 'date' ? ' filter-search' : ''}`}>
           <span>{field.label}</span>
           {field.options ? (
             <select name={field.name} value={values[field.name] || ''} onChange={handleChange}>
@@ -36,20 +46,24 @@ export default function FilterForm({ fields, initialValues, onApply }) {
               ))}
             </select>
           ) : (
-            <input
-              name={field.name}
-              type={field.type || 'text'}
-              value={values[field.name] || ''}
-              onChange={handleChange}
-              placeholder={field.placeholder}
-            />
+            <>
+              {field.type !== 'date' && <Icon name="search" size={15} />}
+              <input
+                name={field.name}
+                type={field.type || 'search'}
+                value={values[field.name] || ''}
+                onChange={handleChange}
+                placeholder={field.placeholder}
+              />
+            </>
           )}
         </label>
       ))}
-      <div className="filter-buttons">
-        <button type="submit" className="btn btn-dark">Apply</button>
-        {dirty && <button type="button" className="btn btn-quiet" onClick={handleClear}>Reset</button>}
-      </div>
+      {dirty && (
+        <div className="filter-buttons">
+          <button type="button" className="btn btn-ghost" onClick={handleClear}><Icon name="x" size={15} /> Clear filters</button>
+        </div>
+      )}
     </form>
   );
 }

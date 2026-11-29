@@ -4,10 +4,11 @@ import { api, ROLES } from '../../api.js';
 import Icon from '../../components/Icon.jsx';
 import FilterForm, { cleanParams, toOptions } from '../../components/FilterForm.jsx';
 import { EmptyState, ErrorNote, Loading, PageHeader } from '../../components/Bits.jsx';
-import MemberTable from '../../components/MemberTable.jsx';
+import MemberTable, { exportMembers } from '../../components/MemberTable.jsx';
 import useClubs from '../../hooks/useClubs.js';
 import useConfirm from '../../hooks/useConfirm.jsx';
 import { plural } from '../../lib/format.js';
+import { csvName } from '../../lib/csv.js';
 
 export default function MemberList() {
   const { notify, user } = useOutletContext();
@@ -65,16 +66,21 @@ export default function MemberList() {
 
   return (
     <>
-      <PageHeader eyebrow={user.role === 'lead' ? clubsById[user.leadClub]?.name || 'Your club' : 'People'} title="Members">
+      <PageHeader title="Members" subtitle={user.role === 'lead' ? clubsById[user.leadClub]?.name : 'Club memberships across campus'}>
+        {members?.length > 0 && (
+          <button type="button" className="btn btn-quiet" onClick={() => exportMembers(csvName(user.role === 'lead' ? clubsById[user.leadClub]?.name : 'all', 'members'), members, clubsById)}>
+            <Icon name="download" size={16} /> Export CSV
+          </button>
+        )}
         <Link to={`/members/new${filters.club ? `?club=${filters.club}` : ''}`} className="btn btn-primary"><Icon name="plus" size={16} /> Add member</Link>
       </PageHeader>
-      <FilterForm key={searchParams.toString() + clubOptions.length} fields={fields} initialValues={filters} onApply={(v) => setSearchParams(cleanParams(v))} />
+      <FilterForm fields={fields} initialValues={filters} onApply={(v) => setSearchParams(cleanParams(v))} />
       <ErrorNote message={error} />
       {!members ? <Loading /> : members.length === 0 ? <EmptyState title="No members match these filters" /> : (
-        <>
-          <p className="countline">{plural(members.length, 'membership')}</p>
+        <section className="card">
+          <header className="card-head"><h2>{plural(members.length, 'membership')}</h2></header>
           <MemberTable members={members} clubsById={user.role === 'admin' ? clubsById : undefined} onRoleChange={handleRoleChange} onDelete={handleDelete} />
-        </>
+        </section>
       )}
       {dialog}
     </>

@@ -6,7 +6,7 @@ import { EmptyState } from './Bits.jsx';
 export function Splash() {
   return (
     <div className="splash">
-      <span className="brand-mark">C</span>
+      <span className="brand-mark">CH</span>
     </div>
   );
 }
@@ -18,13 +18,13 @@ export function RequireAuth({ user, children }) {
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   return children;
 }
-RequireAuth.propTypes = { user: PropTypes.object, children: PropTypes.node.isRequired };
+RequireAuth.propTypes = { user: PropTypes.object, children: PropTypes.node };
 
 export function Forbidden() {
   return (
     <EmptyState title="This page isn't available for your account">
       <p>Ask the student activities office if you think you should have access.</p>
-      <Link to="/" className="btn btn-quiet">Back to overview</Link>
+      <Link to="/" className="btn btn-quiet">Back to dashboard</Link>
     </EmptyState>
   );
 }

@@ -1,20 +1,136 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import { api } from '../api.js';
 import Icon from '../components/Icon.jsx';
-import { DateTile, EmptyState, ErrorNote, Loading, Monogram } from '../components/Bits.jsx';
-import { EventRow, NoticeCard, StatCard } from '../components/Cards.jsx';
+import { Card, ErrorNote, Loading } from '../components/Bits.jsx';
+import { NoticeCard, StatCard } from '../components/Cards.jsx';
+import { openSearch } from '../components/GlobalSearch.jsx';
 import useClubs from '../hooks/useClubs.js';
-import { formatTime, whenLabel } from '../lib/format.js';
+import { categoryStyle, formatTime, initials, plural, whenLabel } from '../lib/format.js';
+import { todayIso } from '../lib/calendar.js';
 
-function greeting(name) {
-  const h = new Date().getHours();
-  const first = name.split(' ')[0];
-  if (h < 12) return `Good morning, ${first}`;
-  if (h < 17) return `Good afternoon, ${first}`;
-  return `Good evening, ${first}`;
+// Admin accounts are offices ("Student Activities Office"), so only greet people by first name.
+function greeting(user) {
+  return user.role === 'admin' ? 'Hi there' : `Hi, ${user.name.split(' ')[0]}`;
 }
+
+// "29 November 2026 (Sunday)"
+function todayLabel() {
+  const d = new Date();
+  return `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} (${d.toLocaleDateString('en-IN', { weekday: 'long' })})`;
+}
+
+function nextDays(count) {
+  const out = [];
+  const d = new Date();
+  for (let i = 0; i < count; i += 1) {
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+function ClubTiles({ clubs, subtitle }) {
+  if (!clubs.length) return null;
+  return (
+    <div className="tiles">
+      {clubs.map((club) => (
+        <Link key={club._id} to={`/clubs/${club._id}`} className={`tile${club.isActive ? '' : ' tile-off'}`} style={categoryStyle(club.category)}>
+          <span className="tile-icon">{initials(club.name)}</span>
+          <span className="tile-name">{club.name}</span>
+          <span className="tile-sub">{subtitle(club)}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+ClubTiles.propTypes = { clubs: PropTypes.array.isRequired, subtitle: PropTypes.func.isRequired };
+
+// one event as a "task" card: gradient icon, title, when/where
+function TaskCard({ event, club, badge }) {
+  return (
+    <Link to={`/events/${event._id}`} className="taskcard">
+      <span className="taskcard-icon" style={categoryStyle(club?.category)}><Icon name="calendar" size={18} /></span>
+      <span className="taskcard-text">
+        <span className="taskcard-title">{event.title}</span>
+        <span className="taskcard-meta">{whenLabel(event.date)} · {formatTime(event.time)} · {club?.name || event.venue}</span>
+      </span>
+      {badge}
+    </Link>
+  );
+}
+TaskCard.propTypes = { event: PropTypes.object.isRequired, club: PropTypes.object, badge: PropTypes.node };
+
+function seatsBadge(ev) {
+  if (ev.isRegistered) return <span className="pill pill-approved">Registered</span>;
+  const left = ev.capacity - (ev.registered || 0);
+  if (left <= 0) return <span className="pill pill-cancelled">Full</span>;
+  if (left <= 5) return <span className="pill pill-brand">{left} left</span>;
+  return null;
+}
+
+// day strip + the events on the chosen day
+function Planner({ events, clubsById }) {
+  const days = useMemo(() => nextDays(14), []);
+  const byDay = useMemo(() => {
+    const map = {};
+    events.forEach((ev) => { (map[ev.date] ||= []).push(ev); });
+    return map;
+  }, [events]);
+  const firstBusy = days.find((d) => byDay[d]) || days[0];
+  const [picked, setPicked] = useState(null);
+  const day = picked || firstBusy;
+  const list = (byDay[day] || []).slice().sort((a, b) => a.time.localeCompare(b.time));
+  const today = todayIso();
+
+  return (
+    <section>
+      <div className="section-head">
+        <h2>Next two weeks</h2>
+        <Link to="/events?view=month" className="textlink">Open calendar <Icon name="arrow" size={14} /></Link>
+      </div>
+      <div className="daystrip" role="tablist" aria-label="Pick a day">
+        {days.map((d) => {
+          const date = new Date(`${d}T00:00:00`);
+          return (
+            <button key={d} type="button" role="tab" aria-selected={d === day} className={`daychip${d === day ? ' on' : ''}`} onClick={() => setPicked(d)}>
+              {byDay[d] && <span className="daychip-dot" aria-label={plural(byDay[d].length, 'event')} />}
+              <span className="daychip-dow">{d === today ? 'Today' : date.toLocaleDateString('en-IN', { weekday: 'short' })}</span>
+              <span className="daychip-day">{date.getDate()}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="section-head" style={{ marginBottom: 12 }}>
+        <h2 style={{ fontSize: '1.05rem' }}>
+          {new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })} ({list.length})
+        </h2>
+      </div>
+      {list.length === 0 ? (
+        <div className="taskcard" style={{ justifyContent: 'center', color: 'var(--muted)' }}>Nothing scheduled on this day.</div>
+      ) : (
+        <div className="tasklist">
+          {list.map((ev) => <TaskCard key={ev._id} event={ev} club={clubsById[ev.club]} badge={seatsBadge(ev)} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+Planner.propTypes = { events: PropTypes.array.isRequired, clubsById: PropTypes.object.isRequired };
+
+function NoticeColumn({ notices, clubsById }) {
+  return (
+    <Card title="Notice board" actions={<Link to="/notices" className="textlink">View all <Icon name="arrow" size={14} /></Link>} flush>
+      {notices.length === 0 ? <p className="card-empty">No notices yet.</p> : (
+        <div className="noticestack">
+          {notices.map((n) => <NoticeCard key={n._id} notice={n} club={clubsById[n.club]} />)}
+        </div>
+      )}
+    </Card>
+  );
+}
+NoticeColumn.propTypes = { notices: PropTypes.array.isRequired, clubsById: PropTypes.object.isRequired };
 
 function useHomeData() {
   const [events, setEvents] = useState(null);
@@ -31,183 +147,144 @@ function useHomeData() {
   return { events, notices, error };
 }
 
-function NoticeColumn({ notices, clubsById }) {
+function Header({ user, children }) {
   return (
-    <section>
-      <div className="section-head">
-        <h2>Notice board</h2>
-        <Link to="/notices" className="textlink">All notices <Icon name="arrow" size={14} /></Link>
-      </div>
-      {notices.length === 0 ? <EmptyState title="No notices yet" /> : (
-        <div className="noticestack">
-          {notices.map((n) => <NoticeCard key={n._id} notice={n} club={clubsById[n.club]} />)}
+    <>
+      <header className="welcome">
+        <div>
+          <h1>{greeting(user)}</h1>
+          <p className="page-subtitle">{todayLabel()}</p>
         </div>
-      )}
-    </section>
+        <div className="page-actions">{children}</div>
+      </header>
+      <button type="button" className="bigsearch" onClick={openSearch}>
+        <Icon name="search" size={20} />
+        <span>Search clubs, events and notices</span>
+        <kbd className="kbd">Ctrl K</kbd>
+      </button>
+    </>
   );
 }
+Header.propTypes = { user: PropTypes.object.isRequired, children: PropTypes.node };
 
-function StudentHome({ user, stats }) {
-  const { clubsById } = useClubs();
+function StudentHome({ user }) {
+  const { clubs, clubsById } = useClubs();
   const { events, notices, error } = useHomeData();
   const [myRegs, setMyRegs] = useState([]);
-  const [myClubs, setMyClubs] = useState([]);
+  const [myClubs, setMyClubs] = useState(null);
 
   useEffect(() => {
     api.list('registrations', { mine: 'true' }).then(setMyRegs).catch(() => {});
-    api.list('members', { mine: 'true' }).then(setMyClubs).catch(() => {});
+    api.list('members', { mine: 'true' }).then(setMyClubs).catch(() => setMyClubs([]));
   }, []);
 
-  const upcomingMine = myRegs
-    .filter((r) => r.eventInfo.status === 'Upcoming' && new Date(`${r.eventInfo.date}T23:59:59`) >= new Date())
-    .sort((a, b) => a.eventInfo.date.localeCompare(b.eventInfo.date));
-  const open = (events || []).filter((e) => !e.isRegistered && e.registered < e.capacity).slice(0, 4);
+  const mine = (myClubs || []).map((m) => ({ ...clubsById[m.club], role: m.role })).filter((c) => c._id);
+  const tiles = mine.length ? mine : clubs.filter((c) => c.isActive);
+  const certificates = myRegs.filter((r) => r.attended && r.eventInfo.status === 'Completed');
+  const myUpcoming = myRegs.filter((r) => r.eventInfo.status === 'Upcoming' && r.eventInfo.date >= todayIso());
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1>{greeting(user.name)}</h1>
-          <p className="lede">
-            {upcomingMine.length
-              ? `You have ${upcomingMine.length} event${upcomingMine.length === 1 ? '' : 's'} coming up.`
-              : 'Nothing on your calendar yet. Have a look at what clubs are running.'}
-          </p>
-        </div>
-      </header>
+      <Header user={user}>
+        <Link to="/clubs" className="btn btn-primary"><Icon name="clubs" size={16} /> Find a club</Link>
+      </Header>
 
-      {stats && (
-        <div className="stats">
-          <StatCard label="your clubs" value={stats.myClubs} to="/clubs" />
-          <StatCard label="your upcoming events" value={stats.myUpcoming} to="/events" />
-          <StatCard label="requests awaiting reply" value={stats.pendingRequests} to="/requests" highlight={stats.pendingRequests > 0} />
-          <StatCard label="events on campus" value={stats.upcomingEvents} to="/events" />
-        </div>
-      )}
+      <div className="section-head">
+        <h2>{mine.length ? 'My clubs' : 'Explore clubs'}</h2>
+        <Link to="/clubs" className="textlink">All clubs <Icon name="arrow" size={14} /></Link>
+      </div>
+      <ClubTiles clubs={tiles} subtitle={(c) => (c.role ? `${c.role} · ${plural(c.upcomingEvents || 0, 'event')}` : `${plural(c.memberCount || 0, 'member')}`)} />
       <ErrorNote message={error} />
 
       <div className="split">
-        <div>
+        <div className="stackcol">
+          {!events ? <Loading /> : <Planner events={events} clubsById={clubsById} />}
           <section>
-            <div className="section-head"><h2>Your calendar</h2></div>
-            {upcomingMine.length === 0 ? <p className="muted">You haven&apos;t registered for anything upcoming.</p> : (
-              <div className="eventlist">
-                {upcomingMine.map((r) => (
-                  <Link key={r._id} to={`/events/${r.event}`} className="eventrow">
-                    <DateTile date={r.eventInfo.date} />
-                    <div className="eventrow-main">
-                      <span className="eventrow-title">{r.eventInfo.title}</span>
-                      <span className="eventrow-meta">
-                        {clubsById[r.eventInfo.club] && <span className="eventrow-club"><Monogram name={clubsById[r.eventInfo.club].name} category={clubsById[r.eventInfo.club].category} size="sm" /> {clubsById[r.eventInfo.club].name}</span>}
-                        <span><Icon name="clock" size={14} /> {whenLabel(r.eventInfo.date)}, {formatTime(r.eventInfo.time)}</span>
-                      </span>
-                    </div>
-                    <span className="pill pill-approved">Registered</span>
-                  </Link>
+            <div className="section-head"><h2>My registrations ({myUpcoming.length})</h2></div>
+            {myUpcoming.length === 0 ? (
+              <div className="taskcard" style={{ justifyContent: 'center', color: 'var(--muted)' }}>You haven&apos;t registered for anything upcoming.</div>
+            ) : (
+              <div className="tasklist">
+                {myUpcoming.sort((a, b) => a.eventInfo.date.localeCompare(b.eventInfo.date)).map((r) => (
+                  <TaskCard key={r._id} event={{ ...r.eventInfo, _id: r.event }} club={clubsById[r.eventInfo.club]} badge={<span className="pill pill-approved">Registered</span>} />
                 ))}
               </div>
             )}
           </section>
-
-          <section>
-            <div className="section-head">
-              <h2>Open for registration</h2>
-              <Link to="/events" className="textlink">All events <Icon name="arrow" size={14} /></Link>
-            </div>
-            {!events ? <Loading /> : open.length === 0 ? <p className="muted">Nothing new right now.</p> : (
-              <div className="eventlist">{open.map((ev) => <EventRow key={ev._id} event={ev} club={clubsById[ev.club]} compact />)}</div>
-            )}
-          </section>
-
-          <section>
-            <div className="section-head">
-              <h2>Your clubs</h2>
-              <Link to="/clubs" className="textlink">Find more clubs <Icon name="arrow" size={14} /></Link>
-            </div>
-            {myClubs.length === 0 ? <p className="muted">You haven&apos;t joined a club yet.</p> : (
-              <div className="minicards">
-                {myClubs.map((m) => {
-                  const club = clubsById[m.club];
-                  return club ? (
-                    <Link key={m._id} to={`/clubs/${club._id}`} className="minicard">
-                      <Monogram name={club.name} category={club.category} />
-                      <span><strong>{club.name}</strong><span className="muted">{m.role}</span></span>
-                    </Link>
-                  ) : null;
-                })}
-              </div>
-            )}
-          </section>
         </div>
-        <NoticeColumn notices={notices} clubsById={clubsById} />
+        <div className="stackcol">
+          {certificates.length > 0 && (
+            <Card title="My certificates">
+              <div className="panel-list">
+                {certificates.map((r) => (
+                  <Link key={r._id} to={`/events/${r.event}/certificates`} className="panel-link">
+                    <Icon name="award" size={16} />
+                    <span style={{ flex: 1 }}>{r.eventInfo.title}</span>
+                    <Icon name="chevronRight" size={15} />
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
+          <NoticeColumn notices={notices} clubsById={clubsById} />
+        </div>
       </div>
     </>
   );
 }
+StudentHome.propTypes = { user: PropTypes.object.isRequired };
 
 function ManagerHome({ user, stats }) {
-  const { clubsById } = useClubs();
+  const { clubs, clubsById } = useClubs();
   const { events, notices, error } = useHomeData();
   const myClub = user.role === 'lead' ? clubsById[user.leadClub] : null;
+  const clubQuery = myClub ? `?club=${myClub._id}` : '';
+  const tiles = myClub ? [myClub, ...clubs.filter((c) => c._id !== myClub._id)] : clubs;
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1>{greeting(user.name)}</h1>
-          {stats && (
-            <p className="lede">
-              {myClub
-                ? <>You&apos;re running <Link to={`/clubs/${myClub._id}`} className="textlink">{myClub.name}</Link>. {stats.pendingRequests ? `${stats.pendingRequests} student${stats.pendingRequests === 1 ? ' is' : 's are'} waiting to join.` : 'No one is waiting to join.'}</>
-                : `${stats.activeClubs} clubs are running this semester, with ${stats.members} memberships between them.`}
-            </p>
-          )}
-        </div>
-        {myClub && (
-          <div className="page-actions">
-            <Link to={`/events/new?club=${myClub._id}`} className="btn btn-primary"><Icon name="plus" size={16} /> Schedule event</Link>
-            <Link to={`/notices/new?club=${myClub._id}`} className="btn btn-quiet">Post notice</Link>
-          </div>
-        )}
-      </header>
+      <Header user={user}>
+        <Link to={`/notices/new${clubQuery}`} className="btn btn-quiet"><Icon name="notice" size={16} /> Post notice</Link>
+        <Link to={`/events/new${clubQuery}`} className="btn btn-primary"><Icon name="plus" size={16} /> Schedule event</Link>
+      </Header>
 
       {stats && (
         <div className="stats">
-          <StatCard label="events coming up" value={stats.upcomingEvents} to="/events" />
-          <StatCard label={myClub ? 'members in your club' : 'memberships'} value={myClub ? myClub.memberCount : stats.members} to="/members" />
-          <StatCard label="requests to review" value={stats.pendingRequests} to="/requests" highlight={stats.pendingRequests > 0} />
-          <StatCard label="notices posted" value={stats.notices} to="/notices" />
+          <StatCard label="Upcoming events" value={stats.upcomingEvents} to="/events" icon="calendar" />
+          <StatCard label={myClub ? 'Members in your club' : 'Active clubs'} value={myClub ? myClub.memberCount : stats.activeClubs} to={myClub ? '/members' : '/clubs'} icon={myClub ? 'users' : 'clubs'} />
+          <StatCard label="Requests to review" value={stats.pendingRequests} to="/requests" icon="inbox" highlight={stats.pendingRequests > 0} />
+          <StatCard label={myClub ? 'Notices posted' : 'Total memberships'} value={myClub ? stats.notices : stats.members} to={myClub ? '/notices' : '/members'} icon={myClub ? 'notice' : 'users'} />
         </div>
       )}
+
+      <div className="section-head">
+        <h2>Clubs</h2>
+        <Link to="/clubs" className="textlink">Directory <Icon name="arrow" size={14} /></Link>
+      </div>
+      <ClubTiles clubs={tiles} subtitle={(c) => (c._id === myClub?._id ? 'Your club' : c.isActive ? plural(c.upcomingEvents || 0, 'event') : 'On a break')} />
       <ErrorNote message={error} />
 
       <div className="split">
-        <section>
-          <div className="section-head">
-            <h2>Coming up</h2>
-            <Link to="/events" className="textlink">Full calendar <Icon name="arrow" size={14} /></Link>
-          </div>
-          {!events ? <Loading /> : events.length === 0 ? (
-            <EmptyState title="Nothing scheduled yet" />
-          ) : (
-            <div className="eventlist">
-              {events.slice(0, 6).map((ev) => <EventRow key={ev._id} event={ev} club={clubsById[ev.club]} compact />)}
+        <div className="stackcol">
+          {!events ? <Loading /> : <Planner events={events} clubsById={clubsById} />}
+        </div>
+        <div className="stackcol">
+          {stats?.pendingRequests > 0 && (
+            <div className="panel panel-warn">
+              <p className="panel-title"><Icon name="inbox" size={16} /> {plural(stats.pendingRequests, 'join request')} waiting</p>
+              <p className="muted" style={{ fontSize: '0.86rem' }}>Students are waiting for a decision.</p>
+              <Link to="/requests" className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }}>Review requests</Link>
             </div>
           )}
-        </section>
-        <NoticeColumn notices={notices} clubsById={clubsById} />
+          <NoticeColumn notices={notices} clubsById={clubsById} />
+        </div>
       </div>
     </>
   );
 }
-
-NoticeColumn.propTypes = { notices: PropTypes.array.isRequired, clubsById: PropTypes.object.isRequired };
-StudentHome.propTypes = { user: PropTypes.object.isRequired, stats: PropTypes.object };
 ManagerHome.propTypes = { user: PropTypes.object.isRequired, stats: PropTypes.object };
 
 export default function Dashboard() {
   const { user, stats } = useOutletContext();
-  return user.role === 'student' ? <StudentHome user={user} stats={stats} /> : <ManagerHome user={user} stats={stats} />;
+  return user.role === 'student' ? <StudentHome user={user} /> : <ManagerHome user={user} stats={stats} />;
 }

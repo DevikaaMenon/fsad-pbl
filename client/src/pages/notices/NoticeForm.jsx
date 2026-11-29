@@ -50,7 +50,7 @@ export default function NoticeForm() {
 
   return (
     <>
-      <PageHeader back={{ to: '/notices', label: 'Notice board' }} title={isEdit ? 'Edit notice' : 'Post a notice'} />
+      <PageHeader title={isEdit ? 'Edit notice' : 'Post a notice'} subtitle={isEdit ? undefined : 'Club members get a notification when you post'} />
       {!loaded && !message ? <Loading /> : (
         <form className="formcard" onSubmit={handleSubmit} noValidate>
           <ErrorNote message={message} />

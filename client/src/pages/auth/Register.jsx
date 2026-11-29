@@ -39,7 +39,7 @@ export default function Register({ onLogin }) {
   }
 
   return (
-    <AuthShell title="Create your account" subtitle={<>Already registered? <Link to="/login" className="textlink">Log in</Link></>}>
+    <AuthShell title="Create your account" subtitle={<>Already registered? <Link to="/login" className="textlink">Sign in</Link></>}>
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         <ErrorNote message={message} />
         <Field label="Full name" error={errors.name}>

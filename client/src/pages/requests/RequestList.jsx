@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { api, REQUEST_STATUSES } from '../../api.js';
-import FilterForm, { cleanParams } from '../../components/FilterForm.jsx';
+import { cleanParams } from '../../components/FilterForm.jsx';
 import { EmptyState, ErrorNote, Loading, PageHeader } from '../../components/Bits.jsx';
 import { RequestCard } from '../../components/Cards.jsx';
 import useClubs from '../../hooks/useClubs.js';
@@ -53,9 +53,10 @@ export default function RequestList() {
 
   return (
     <>
-      <PageHeader eyebrow={student ? 'Clubs' : user.role === 'lead' ? 'Your club' : 'Inbox'} title={student ? 'My requests' : 'Join requests'}>
+      <PageHeader title={student ? 'My requests' : 'Join requests'} subtitle={student ? 'Your applications to join clubs' : user.role === 'lead' ? clubsById[user.leadClub]?.name : 'Membership applications across all clubs'}>
         {student && <Link to="/clubs" className="btn btn-quiet">Browse clubs</Link>}
       </PageHeader>
+      <div className="toolbar">
       <div className="segmented" role="tablist">
         {[...REQUEST_STATUSES, 'All'].map((s) => (
           <button key={s} type="button" role="tab" aria-selected={status === s} className={`segment${status === s ? ' segment-on' : ''}`} onClick={() => setStatus(s)}>
@@ -63,23 +64,31 @@ export default function RequestList() {
           </button>
         ))}
       </div>
-      {user.role === 'admin' && <FilterForm
-        key={club + clubOptions.length}
-        fields={[{ name: 'club', label: 'Club', options: clubOptions, allLabel: 'All clubs' }]}
-        initialValues={{ club }}
-        onApply={(v) => setSearchParams(cleanParams({ status: status === 'Pending' ? '' : status, club: v.club }))}
-      />}
+      {user.role === 'admin' && (
+        <select
+          className="compact-select"
+          value={club}
+          onChange={(e) => setSearchParams(cleanParams({ status: status === 'Pending' ? '' : status, club: e.target.value }))}
+          aria-label="Club"
+        >
+          <option value="">All clubs</option>
+          {clubOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      )}
+      </div>
       <ErrorNote message={error} />
       {!requests ? <Loading /> : requests.length === 0 ? (
         <EmptyState title={student ? 'No requests yet' : status === 'Pending' ? 'All caught up' : 'Nothing here'}>
           {student ? <p>Open a club page and choose &ldquo;Ask to join&rdquo;.</p> : status === 'Pending' && <p>No one is waiting for a decision.</p>}
         </EmptyState>
       ) : (
-        <div className="requestlist">
-          {requests.map((r) => (
-            <RequestCard key={r._id} request={r} club={clubsById[r.club]} onDecide={handleDecide} onDelete={handleDelete} own={student} />
-          ))}
-        </div>
+        <section className="card">
+          <div className="requestlist">
+            {requests.map((r) => (
+              <RequestCard key={r._id} request={r} club={clubsById[r.club]} onDecide={handleDecide} onDelete={handleDelete} own={student} />
+            ))}
+          </div>
+        </section>
       )}
     </>
   );

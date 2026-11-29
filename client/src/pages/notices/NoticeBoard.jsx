@@ -46,10 +46,10 @@ export default function NoticeBoard() {
 
   return (
     <>
-      <PageHeader eyebrow="Campus-wide" title="Notice board">
+      <PageHeader title="Notice board" subtitle="Announcements from clubs and the Student Activities Office">
         {isManager(user) && <Link to={`/notices/new${filters.club ? `?club=${filters.club}` : ''}`} className="btn btn-primary"><Icon name="plus" size={16} /> Post a notice</Link>}
       </PageHeader>
-      <FilterForm key={searchParams.toString() + clubOptions.length} fields={fields} initialValues={filters} onApply={(v) => setSearchParams(cleanParams(v))} />
+      <FilterForm fields={fields} initialValues={filters} onApply={(v) => setSearchParams(cleanParams(v))} />
       <ErrorNote message={error} />
       {!notices ? <Loading /> : notices.length === 0 ? <EmptyState title="The board is empty" /> : (
         <div className="noticegrid">

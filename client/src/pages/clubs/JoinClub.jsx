@@ -53,12 +53,11 @@ export default function JoinClub() {
 
   return (
     <div className="joinpage">
-      <Link to={`/clubs/${id}`} className="backlink"><Icon name="back" size={15} /> {club.name}</Link>
       <form className="formcard joincard" onSubmit={handleSubmit} noValidate>
         <div className="joincard-head">
           <Monogram name={club.name} category={club.category} size="lg" />
           <div>
-            <p className="eyebrow">Membership request</p>
+            <p className="page-subtitle">Membership request</p>
             <h1>Join {club.name}</h1>
           </div>
         </div>

@@ -2,13 +2,16 @@ import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import { CategoryTag, DateTile, Monogram, SeatBar, StatusPill } from './Bits.jsx';
-import { formatTime, plural, timeAgo, whenLabel } from '../lib/format.js';
+import { categoryStyle, formatTime, initials, plural, timeAgo, whenLabel } from '../lib/format.js';
 
-export function StatCard({ label, value, to, highlight }) {
+export function StatCard({ label, value, to, icon, highlight }) {
   return (
     <Link to={to} className={`stat${highlight ? ' stat-highlight' : ''}`}>
-      <span className="stat-value">{value}</span>
-      <span className="stat-label">{label}</span>
+      <span>
+        <span className="stat-label">{label}</span>
+        <span className="stat-value">{value}</span>
+      </span>
+      {icon && <span className="stat-icon"><Icon name={icon} size={19} /></span>}
     </Link>
   );
 }
@@ -16,12 +19,13 @@ StatCard.propTypes = {
   label: PropTypes.string.isRequired,
   value: PropTypes.number.isRequired,
   to: PropTypes.string.isRequired,
+  icon: PropTypes.string,
   highlight: PropTypes.bool,
 };
 
 export function ClubCard({ club }) {
   return (
-    <Link to={`/clubs/${club._id}`} className={`clubcard${club.isActive ? '' : ' clubcard-off'}`}>
+    <Link to={`/clubs/${club._id}`} className={`clubcard${club.isActive ? '' : ' clubcard-off'}`} style={categoryStyle(club.category)}>
       <div className="clubcard-head">
         <Monogram name={club.name} category={club.category} />
         <div>
@@ -33,9 +37,9 @@ export function ClubCard({ club }) {
       <div className="clubcard-foot">
         <span><Icon name="users" size={15} /> {plural(club.memberCount ?? 0, 'member')}</span>
         {club.isActive ? (
-          <span><Icon name="calendar" size={15} /> {club.upcomingEvents ? `${club.upcomingEvents} coming up` : 'Nothing scheduled'}</span>
+          <span><Icon name="calendar" size={15} /> {club.upcomingEvents ? `${club.upcomingEvents} upcoming` : 'No events'}</span>
         ) : (
-          <span className="muted">On a break</span>
+          <span className="pill pill-cancelled">On a break</span>
         )}
       </div>
     </Link>
@@ -119,9 +123,12 @@ export function RequestCard({ request, club, onDecide, onDelete, own }) {
   return (
     <article className="request">
       <div className="request-who">
-        <h3>{request.name}</h3>
-        <span className="mono">{request.usn}</span>
-        {request.email && <span className="muted">{request.email}</span>}
+        <span className="avatar">{initials(request.name)}</span>
+        <span>
+          <h3>{request.name}</h3>
+          <span className="muted mono">{request.usn}</span>
+          {request.email && <span className="muted">{request.email}</span>}
+        </span>
       </div>
       <div className="request-what">
         {club && (
@@ -143,10 +150,10 @@ export function RequestCard({ request, club, onDecide, onDelete, own }) {
           </>
         ) : pending ? (
           <>
-            <button type="button" className="btn btn-primary" onClick={() => onDecide(request, 'Approved')}>
-              <Icon name="check" size={16} /> Approve
+            <button type="button" className="btn btn-quiet btn-sm" onClick={() => onDecide(request, 'Rejected')}>Decline</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => onDecide(request, 'Approved')}>
+              <Icon name="check" size={15} /> Approve
             </button>
-            <button type="button" className="btn btn-quiet" onClick={() => onDecide(request, 'Rejected')}>Decline</button>
           </>
         ) : (
           <>

@@ -117,12 +117,16 @@ export default function Account() {
 
   return (
     <>
-      <PageHeader eyebrow={roleLabel(user.role)} title="Your account" />
-      <p className="lede account-lede">
-        {user.role === 'lead' && club && <>You lead <Link to={`/clubs/${club._id}`} className="textlink">{club.name}</Link>. </>}
-        {user.role === 'admin' && 'You can manage every club, user and report. '}
-        Member since {formatDate(user.createdAt.slice(0, 10), { month: 'long', year: 'numeric' })}.
-      </p>
+      <PageHeader
+        title="My account"
+        subtitle={(
+          <>
+            {roleLabel(user.role)}
+            {user.role === 'lead' && club && <> of <Link to={`/clubs/${club._id}`} className="textlink">{club.name}</Link></>}
+            {' · '}Member since {formatDate(user.createdAt.slice(0, 10), { month: 'long', year: 'numeric' })}
+          </>
+        )}
+      />
       <div className="stack-forms">
         <ProfileForm />
         <PasswordForm />

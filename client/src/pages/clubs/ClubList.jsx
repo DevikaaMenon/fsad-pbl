@@ -40,11 +40,11 @@ export default function ClubList() {
 
   return (
     <>
-      <PageHeader eyebrow="Directory" title="Clubs">
+      <PageHeader title="Clubs" subtitle={clubs ? `${clubs.length} club${clubs.length === 1 ? '' : 's'}${category ? ` in ${category}` : ''}` : 'Student clubs and societies'}>
         {user.role === 'admin' && <Link to="/clubs/new" className="btn btn-primary"><Icon name="plus" size={16} /> New club</Link>}
       </PageHeader>
 
-      <div className="clubfilters">
+      <div className="toolbar">
         <form className="searchbox" onSubmit={handleSearch} role="search">
           <Icon name="search" size={16} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name" aria-label="Search clubs" />
@@ -63,8 +63,9 @@ export default function ClubList() {
             </button>
           ))}
         </div>
+        <span className="toolbar-spacer" />
         <select className="compact-select" value={active} onChange={(e) => update({ active: e.target.value })} aria-label="Status">
-          <option value="">Active and on break</option>
+          <option value="">All statuses</option>
           <option value="true">Active only</option>
           <option value="false">On a break</option>
         </select>

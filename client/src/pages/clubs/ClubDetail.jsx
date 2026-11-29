@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
 import Icon from '../../components/Icon.jsx';
-import { CategoryTag, EmptyState, ErrorNote, Loading, Monogram } from '../../components/Bits.jsx';
+import { Card, CategoryTag, EmptyState, ErrorNote, Loading, Monogram } from '../../components/Bits.jsx';
 import { EventRow, NoticeCard, RequestCard } from '../../components/Cards.jsx';
-import MemberTable from '../../components/MemberTable.jsx';
+import MemberTable, { exportMembers } from '../../components/MemberTable.jsx';
+import { csvName } from '../../lib/csv.js';
 import useConfirm from '../../hooks/useConfirm.jsx';
-import { categoryColor, plural } from '../../lib/format.js';
+import { categoryStyle, plural } from '../../lib/format.js';
 import { canManage, isAdmin } from '../../lib/permissions.js';
 import { Forbidden } from '../../components/Guards.jsx';
 
@@ -14,7 +15,7 @@ import { Forbidden } from '../../components/Guards.jsx';
 export default function ClubDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { notify, user } = useOutletContext();
+  const { notify, user, setCrumb } = useOutletContext();
   const [club, setClub] = useState(null);
   const [membership, setMembership] = useState(null); // the user's own member record here
   const [myRequest, setMyRequest] = useState(null); // their pending join request here
@@ -23,12 +24,12 @@ export default function ClubDetail() {
   const manager = canManage(user, id);
 
   const reload = useCallback(() => {
-    api.get('clubs', id).then(setClub).catch((err) => setError(err.message));
+    api.get('clubs', id).then((c) => { setClub(c); setCrumb(c._id, c.name); }).catch((err) => setError(err.message));
     if (user.usn) {
       api.list('members', { mine: 'true' }).then((list) => setMembership(list.find((m) => m.club === id) || null)).catch(() => {});
       api.list('requests', { mine: 'true', status: 'Pending' }).then((list) => setMyRequest(list.find((r) => r.club === id) || null)).catch(() => {});
     }
-  }, [id, user.usn]);
+  }, [id, user.usn, setCrumb]);
 
   useEffect(() => { setClub(null); setError(''); reload(); }, [reload]);
 
@@ -89,22 +90,22 @@ export default function ClubDetail() {
 
   return (
     <>
-      <Link to="/clubs" className="backlink"><Icon name="back" size={15} /> Clubs</Link>
-      <header className="clubhero" style={{ '--c': categoryColor(club.category) }}>
+      <header className="card hero hero-gradient" style={categoryStyle(club.category)}>
         <Monogram name={club.name} category={club.category} size="lg" />
-        <div className="clubhero-text">
-          <div className="clubhero-tags">
+        <div className="hero-text">
+          <div className="hero-tags">
             <CategoryTag category={club.category} />
             {!club.isActive && <span className="pill pill-cancelled">On a break</span>}
           </div>
           <h1>{club.name}</h1>
-          <p className="clubhero-meta">
-            <span>Coordinator: {club.coordinator}</span>
+          <p className="hero-meta">
+            <span><Icon name="user" size={14} /> {club.coordinator}</span>
             {club.email && <a href={`mailto:${club.email}`}><Icon name="mail" size={14} /> {club.email}</a>}
-            {club.foundedYear && <span>Since {club.foundedYear}</span>}
+            {club.foundedYear && <span><Icon name="calendar" size={14} /> Est. {club.foundedYear}</span>}
+            <span><Icon name="users" size={14} /> {plural(club.memberCount, 'member')}</span>
           </p>
         </div>
-        <div className="clubhero-actions">
+        <div className="hero-actions">
           {membership ? (
             <>
               <span className="pill pill-approved">Member · {membership.role}</span>
@@ -119,11 +120,9 @@ export default function ClubDetail() {
             <Link to={`/clubs/${id}/join`} className="btn btn-primary">Ask to join</Link>
           ))}
           {manager && <Link to={`/clubs/${id}/edit`} className="btn btn-quiet"><Icon name="edit" size={15} /> Edit</Link>}
-          {isAdmin(user) && <button type="button" className="iconbtn iconbtn-danger" title="Delete club" onClick={askDelete}><Icon name="trash" size={17} /></button>}
+          {isAdmin(user) && <button type="button" className="iconbtn iconbtn-bordered iconbtn-danger" title="Delete club" onClick={askDelete}><Icon name="trash" size={16} /></button>}
         </div>
-      </header>
-
-      <nav className="tabs">
+        <nav className="tabs hero-tabs">
         <NavLink to="" end className="tab">Overview</NavLink>
         <NavLink to="events" className="tab">Events</NavLink>
         <NavLink to="notices" className="tab">Notices</NavLink>
@@ -135,7 +134,8 @@ export default function ClubDetail() {
             </NavLink>
           </>
         )}
-      </nav>
+        </nav>
+      </header>
 
       <Outlet context={{ club, notify, reload, user, manager }} />
       {dialog}
@@ -157,31 +157,26 @@ export function ClubOverview() {
 
   return (
     <div className="split">
-      <section>
-        <h2 className="section-title">About</h2>
-        <p className="prose">{club.description || 'No description yet.'}</p>
-        <dl className="facts">
-          <div><dt>Members</dt><dd>{club.memberCount}</dd></div>
-          <div><dt>Coming up</dt><dd>{club.upcomingEvents}</dd></div>
-          {manager && <div><dt>Waiting to join</dt><dd>{club.pendingRequests}</dd></div>}
-        </dl>
-        <div className="section-head">
-          <h2>Next events</h2>
-          <Link to="events" className="textlink">All events <Icon name="arrow" size={14} /></Link>
-        </div>
-        {events.length === 0 ? <p className="muted">Nothing scheduled.</p> : (
-          <div className="eventlist">{events.map((ev) => <EventRow key={ev._id} event={ev} compact />)}</div>
-        )}
-      </section>
-      <section>
-        <div className="section-head">
-          <h2>Latest notices</h2>
-          <Link to="notices" className="textlink">All <Icon name="arrow" size={14} /></Link>
-        </div>
-        {notices.length === 0 ? <p className="muted">No notices yet.</p> : (
+      <div className="stackcol">
+        <Card title="About">
+          <p className="prose">{club.description || 'No description yet.'}</p>
+          <dl className="facts">
+            <div><dt>Members</dt><dd>{club.memberCount}</dd></div>
+            <div><dt>Upcoming events</dt><dd>{club.upcomingEvents}</dd></div>
+            {manager && <div><dt>Waiting to join</dt><dd>{club.pendingRequests}</dd></div>}
+          </dl>
+        </Card>
+        <Card title="Next events" actions={<Link to="events" className="textlink">All events <Icon name="arrow" size={14} /></Link>} flush>
+          {events.length === 0 ? <p className="card-empty">Nothing scheduled.</p> : (
+            <div className="eventlist">{events.map((ev) => <EventRow key={ev._id} event={ev} compact />)}</div>
+          )}
+        </Card>
+      </div>
+      <Card title="Latest notices" actions={<Link to="notices" className="textlink">All <Icon name="arrow" size={14} /></Link>} flush>
+        {notices.length === 0 ? <p className="card-empty">No notices yet.</p> : (
           <div className="noticestack">{notices.map((n) => <NoticeCard key={n._id} notice={n} />)}</div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }
@@ -227,13 +222,16 @@ export function ClubMembers() {
 
   if (!manager) return <Forbidden />;
   return (
-    <section>
-      <div className="section-head">
+    <section className="card">
+      <header className="card-head">
         <h2>{members ? plural(members.length, 'member') : 'Members'}</h2>
-        <Link to={`/members/new?club=${club._id}`} className="btn btn-quiet"><Icon name="plus" size={15} /> Add member</Link>
-      </div>
+        <div className="page-actions">
+          {members?.length > 0 && <button type="button" className="btn btn-quiet btn-sm" onClick={() => exportMembers(csvName(club.name, 'members'), members, { [club._id]: club })}><Icon name="download" size={15} /> Export CSV</button>}
+          <Link to={`/members/new?club=${club._id}`} className="btn btn-primary btn-sm"><Icon name="plus" size={15} /> Add member</Link>
+        </div>
+      </header>
       <ErrorNote message={error} />
-      {!members ? <Loading /> : members.length === 0 ? <EmptyState title="No members yet" /> : (
+      {!members ? <Loading /> : members.length === 0 ? <p className="card-empty">No members yet.</p> : (
         <MemberTable members={members} onRoleChange={handleRoleChange} onDelete={handleDelete} />
       )}
       {dialog}
@@ -254,21 +252,18 @@ export function ClubEvents() {
   const past = events.filter((e) => e.status !== 'Upcoming').reverse();
 
   return (
-    <section>
-      <div className="section-head">
-        <h2>Upcoming</h2>
-        {manager && <Link to={`/events/new?club=${club._id}`} className="btn btn-quiet"><Icon name="plus" size={15} /> Schedule event</Link>}
-      </div>
-      {upcoming.length === 0 ? <p className="muted">Nothing scheduled.</p> : (
-        <div className="eventlist">{upcoming.map((ev) => <EventRow key={ev._id} event={ev} />)}</div>
-      )}
+    <div className="stackcol">
+      <Card title="Upcoming" actions={manager && <Link to={`/events/new?club=${club._id}`} className="btn btn-primary btn-sm"><Icon name="plus" size={15} /> Schedule event</Link>} flush>
+        {upcoming.length === 0 ? <p className="card-empty">Nothing scheduled.</p> : (
+          <div className="eventlist">{upcoming.map((ev) => <EventRow key={ev._id} event={ev} />)}</div>
+        )}
+      </Card>
       {past.length > 0 && (
-        <>
-          <h2 className="section-title spaced">Past</h2>
+        <Card title="Past events" flush>
           <div className="eventlist">{past.map((ev) => <EventRow key={ev._id} event={ev} />)}</div>
-        </>
+        </Card>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -299,7 +294,7 @@ export function ClubNotices() {
     <section>
       <div className="section-head">
         <h2>Notices</h2>
-        {manager && <Link to={`/notices/new?club=${club._id}`} className="btn btn-quiet"><Icon name="plus" size={15} /> Post notice</Link>}
+        {manager && <Link to={`/notices/new?club=${club._id}`} className="btn btn-primary btn-sm"><Icon name="plus" size={15} /> Post notice</Link>}
       </div>
       {!notices ? <Loading /> : notices.length === 0 ? <EmptyState title="Nothing posted yet" /> : (
         <div className="noticegrid">{notices.map((n) => <NoticeCard key={n._id} notice={n} onDelete={manager ? handleDelete : undefined} />)}</div>
@@ -339,21 +334,21 @@ export function ClubRequests() {
   const decided = requests.filter((r) => r.status !== 'Pending');
 
   return (
-    <section>
-      <h2 className="section-title">Waiting for a decision</h2>
-      {pending.length === 0 ? <p className="muted">No pending requests.</p> : (
-        <div className="requestlist">
-          {pending.map((r) => <RequestCard key={r._id} request={r} onDecide={handleDecide} onDelete={handleDelete} />)}
-        </div>
-      )}
+    <div className="stackcol">
+      <Card title="Waiting for a decision" flush>
+        {pending.length === 0 ? <p className="card-empty">No pending requests.</p> : (
+          <div className="requestlist">
+            {pending.map((r) => <RequestCard key={r._id} request={r} onDecide={handleDecide} onDelete={handleDelete} />)}
+          </div>
+        )}
+      </Card>
       {decided.length > 0 && (
-        <>
-          <h2 className="section-title spaced">Decided</h2>
+        <Card title="Decided" flush>
           <div className="requestlist">
             {decided.map((r) => <RequestCard key={r._id} request={r} onDecide={handleDecide} onDelete={handleDelete} />)}
           </div>
-        </>
+        </Card>
       )}
-    </section>
+    </div>
   );
 }

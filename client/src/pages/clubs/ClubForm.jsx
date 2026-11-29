@@ -60,8 +60,8 @@ export default function ClubForm() {
   return (
     <>
       <PageHeader
-        back={isEdit ? { to: `/clubs/${id}`, label: 'Back to club' } : { to: '/clubs', label: 'Clubs' }}
         title={isEdit ? 'Edit club' : 'New club'}
+        subtitle={isEdit ? 'Update the club profile shown to students' : 'Add a club to the directory'}
       />
       {!loaded && !message ? <Loading /> : (
         <form className="formcard" onSubmit={handleSubmit} noValidate>

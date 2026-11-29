@@ -62,6 +62,14 @@ export const api = {
   remove: (resource, id) => request(`/${resource}/${id}`, { method: 'DELETE' }),
   stats: () => request('/stats'),
   report: (params = {}) => request(`/reports${toQuery(params)}`),
+  search: (q) => request(`/search${toQuery({ q })}`),
+};
+
+export const notifications = {
+  list: () => request('/notifications'),
+  read: (id) => request(`/notifications/${id}/read`, { method: 'PUT' }),
+  readAll: () => request('/notifications/read-all', { method: 'PUT' }),
+  clearRead: () => request('/notifications', { method: 'DELETE' }),
 };
 
 export const auth = {

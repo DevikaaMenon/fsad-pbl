@@ -63,7 +63,7 @@ export default function EventForm() {
 
   return (
     <>
-      <PageHeader back={isEdit ? { to: `/events/${id}`, label: 'Back to event' } : { to: '/events', label: 'Events' }} title={isEdit ? 'Edit event' : 'Schedule an event'} />
+      <PageHeader title={isEdit ? 'Edit event' : 'Schedule an event'} subtitle={isEdit ? 'Changes are visible to everyone right away' : 'Members of the club are notified when you publish'} />
       {!loaded && !message ? <Loading /> : (
         <form className="formcard" onSubmit={handleSubmit} noValidate>
           <ErrorNote message={message} />

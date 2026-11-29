@@ -1,14 +1,28 @@
 export const CATEGORY_COLORS = {
-  Technical: '#1f6f78',
-  Cultural: '#9c3d6e',
-  Sports: '#c25e1c',
-  Literary: '#3f4f9c',
-  Entrepreneurship: '#3d7a3a',
-  'Social Service': '#8a6a1f',
+  Technical: '#4f7cff',
+  Cultural: '#ff4fa0',
+  Sports: '#ff7a59',
+  Literary: '#a855f7',
+  Entrepreneurship: '#1fbf9a',
+  'Social Service': '#f5a524',
+};
+
+export const CATEGORY_GRADIENTS = {
+  Technical: 'linear-gradient(150deg, #3d5afe 0%, #6c8cff 100%)',
+  Cultural: 'linear-gradient(150deg, #ff4fa0 0%, #ff8ac2 100%)',
+  Sports: 'linear-gradient(150deg, #ff6b6b 0%, #ffa36b 100%)',
+  Literary: 'linear-gradient(150deg, #9b4dff 0%, #c86bfa 100%)',
+  Entrepreneurship: 'linear-gradient(150deg, #13a985 0%, #4ad6b8 100%)',
+  'Social Service': 'linear-gradient(150deg, #f59e0b 0%, #fbc35a 100%)',
 };
 
 export function categoryColor(category) {
-  return CATEGORY_COLORS[category] || '#6b6257';
+  return CATEGORY_COLORS[category] || '#6b6f8f';
+}
+
+// CSS variables for anything tinted by a club's category: --c (solid) and --g (gradient)
+export function categoryStyle(category) {
+  return { '--c': categoryColor(category), '--g': CATEGORY_GRADIENTS[category] || 'linear-gradient(150deg, #6b6f8f, #8a8eb0)' };
 }
 
 // "E-Cell" -> "EC", "Debate Society" -> "DS", "NSS Unit" -> "NU"

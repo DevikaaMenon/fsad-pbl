@@ -8,6 +8,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // same origin via the proxy, so the dev server needs no CORS handling of its own
+    // (otherwise it would answer OPTIONS requests before they reach Express)
+    cors: false,
     proxy: { '/api': 'http://localhost:4000' },
   },
 });

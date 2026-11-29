@@ -58,7 +58,7 @@ export default function MemberForm() {
 
   return (
     <>
-      <PageHeader back={backTo} title={isEdit ? 'Edit member' : 'Add a member'} />
+      <PageHeader title={isEdit ? 'Edit member' : 'Add a member'} />
       {!loaded && !message ? <Loading /> : (
         <form className="formcard" onSubmit={handleSubmit} noValidate>
           <ErrorNote message={message} />

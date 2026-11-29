@@ -14,6 +14,7 @@ import JoinClub from './pages/clubs/JoinClub.jsx';
 import EventList from './pages/events/EventList.jsx';
 import EventDetail from './pages/events/EventDetail.jsx';
 import EventForm from './pages/events/EventForm.jsx';
+import Certificates from './pages/events/Certificates.jsx';
 import MemberList from './pages/members/MemberList.jsx';
 import MemberForm from './pages/members/MemberForm.jsx';
 import NoticeBoard from './pages/notices/NoticeBoard.jsx';
@@ -22,6 +23,7 @@ import RequestList from './pages/requests/RequestList.jsx';
 import Reports from './pages/reports/Reports.jsx';
 import UserList from './pages/users/UserList.jsx';
 import NotFound from './pages/NotFound.jsx';
+import Playground from './pages/playground/Playground.jsx';
 
 const MANAGERS = ['admin', 'lead'];
 
@@ -48,7 +50,7 @@ export default function App() {
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login onLogin={setUser} />} />
       <Route path="/register" element={user ? <Navigate to="/" replace /> : <Register onLogin={setUser} />} />
 
-      <Route element={<RequireAuth user={user}><Layout user={user} onUserChange={setUser} onLogout={handleLogout} /></RequireAuth>}>
+      <Route element={<RequireAuth user={user}>{user && <Layout user={user} onUserChange={setUser} onLogout={handleLogout} />}</RequireAuth>}>
         <Route index element={<Dashboard />} />
         <Route path="account" element={<Account />} />
 
@@ -73,6 +75,7 @@ export default function App() {
         <Route path="events">
           <Route index element={<EventList />} />
           <Route path=":id" element={<EventDetail />} />
+          <Route path=":id/certificates" element={<Certificates />} />
           <Route element={<RequireRole roles={MANAGERS} />}>
             <Route path="new" element={<EventForm />} />
             <Route path=":id/edit" element={<EventForm />} />
@@ -88,6 +91,7 @@ export default function App() {
         </Route>
 
         <Route path="requests" element={<RequestList />} />
+        <Route path="playground" element={<Playground />} />
 
         <Route element={<RequireRole roles={MANAGERS} />}>
           <Route path="members" element={<MemberList />} />

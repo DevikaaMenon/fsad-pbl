@@ -1,12 +1,12 @@
 // Small presentational components used across pages. All stateless.
 import PropTypes from 'prop-types';
-import { Link } from 'react-router-dom';
-import Icon from './Icon.jsx';
-import { categoryColor, dayParts, initials } from '../lib/format.js';
+import { categoryColor, categoryStyle, dayParts, initials } from '../lib/format.js';
 
+// md/lg: a soft tile with the club's initials. sm: just a category-coloured dot.
 export function Monogram({ name, category, size = 'md' }) {
+  if (size === 'sm') return <span className="club-dot" style={{ '--c': categoryColor(category) }} aria-hidden="true" />;
   return (
-    <span className={`monogram monogram-${size}`} style={{ '--c': categoryColor(category) }} aria-hidden="true">
+    <span className={`monogram monogram-${size}`} style={categoryStyle(category)} aria-hidden="true">
       {initials(name)}
     </span>
   );
@@ -58,26 +58,20 @@ export function StatusPill({ status }) {
 }
 StatusPill.propTypes = { status: PropTypes.string.isRequired };
 
-export function PageHeader({ eyebrow, title, back, children }) {
+export function PageHeader({ title, subtitle, children }) {
   return (
     <header className="page-header">
       <div>
-        {back && (
-          <Link to={back.to} className="backlink">
-            <Icon name="back" size={15} /> {back.label}
-          </Link>
-        )}
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title}</h1>
+        {subtitle && <p className="page-subtitle">{subtitle}</p>}
       </div>
       {children && <div className="page-actions">{children}</div>}
     </header>
   );
 }
 PageHeader.propTypes = {
-  eyebrow: PropTypes.node,
   title: PropTypes.node.isRequired,
-  back: PropTypes.shape({ to: PropTypes.string, label: PropTypes.string }),
+  subtitle: PropTypes.node,
   children: PropTypes.node,
 };
 
@@ -90,6 +84,28 @@ export function EmptyState({ title, children }) {
   );
 }
 EmptyState.propTypes = { title: PropTypes.string.isRequired, children: PropTypes.node };
+
+// white panel with an optional header row
+export function Card({ title, actions, children, flush, className = '' }) {
+  return (
+    <section className={`card ${className}`.trim()}>
+      {(title || actions) && (
+        <header className="card-head">
+          {typeof title === 'string' ? <h2>{title}</h2> : title}
+          {actions && <div className="page-actions">{actions}</div>}
+        </header>
+      )}
+      <div className={flush ? 'card-body-flush' : 'card-body'}>{children}</div>
+    </section>
+  );
+}
+Card.propTypes = {
+  title: PropTypes.node,
+  actions: PropTypes.node,
+  children: PropTypes.node,
+  flush: PropTypes.bool,
+  className: PropTypes.string,
+};
 
 export function Loading({ label = 'Loading' }) {
   return <p className="loading">{label}…</p>;
